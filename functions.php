@@ -1970,7 +1970,7 @@ if ( ! function_exists( 'fnlmx_tile_fallback_logo' ) ) {
 }
 
 if ( ! function_exists( 'fnlmx_game_card_template' ) ) {
-    function fnlmx_game_card_template( int $post_id ): void {
+    function fnlmx_game_card_template( int $post_id, array $filter_values = [] ): void {
         $thumb  = get_the_post_thumbnail_url( $post_id, 'medium_large' );
         $title  = get_the_title( $post_id );
         $is_hot = has_term( 'hot', 'game-tag', $post_id );
@@ -1978,7 +1978,7 @@ if ( ! function_exists( 'fnlmx_game_card_template' ) ) {
         // HOT and DEMO can appear together (HOT stacks first).
         $has_demo = (bool) get_post_meta( $post_id, 'fnlmx_game_code', true );
         ?>
-        <a href="<?php echo esc_url( get_permalink( $post_id ) ); ?>" class="fm-card" aria-label="<?php echo esc_attr( $title ); ?>">
+        <a href="<?php echo esc_url( get_permalink( $post_id ) ); ?>" class="fm-card" aria-label="<?php echo esc_attr( $title ); ?>"<?php if ( $filter_values ) : ?> data-custom-filter-values="<?php echo esc_attr( wp_json_encode( array_values( $filter_values ) ) ); ?>"<?php endif; ?>>
 
             <?php if ( $thumb ) : ?>
 
@@ -2019,6 +2019,79 @@ if ( ! function_exists( 'fnlmx_game_card_template' ) ) {
         </a>
         <?php
     }
+}
+
+/**
+ * Populate the three per-game custom-filter Select fields from the assigned
+ * game category's Custom Filter Repeater. ACF Select fields do not know about
+ * taxonomy-term fields by themselves, so without this loader their dropdowns
+ * remain empty in the game editor.
+ */
+if ( ! function_exists( 'fnlmx_load_category_filter_choices' ) ) {
+    function fnlmx_load_category_filter_choices( array $field ): array {
+        if ( ! function_exists( 'get_field' ) ) {
+            return $field;
+        }
+
+        $post_id = 0;
+        if ( function_exists( 'acf_get_valid_post_id' ) ) {
+            $valid_post_id = acf_get_valid_post_id();
+            if ( is_numeric( $valid_post_id ) ) {
+                $post_id = absint( $valid_post_id );
+            }
+        }
+        if ( isset( $_GET['post'] ) ) {
+            $post_id = absint( $_GET['post'] );
+        } elseif ( isset( $_POST['post_ID'] ) ) {
+            $post_id = absint( $_POST['post_ID'] );
+        }
+
+        if ( ! $post_id || 'game' !== get_post_type( $post_id ) ) {
+            return $field;
+        }
+
+        $field_indexes = [
+            'fnlmx_first_custom_filter_values'  => 0,
+            'fnlmx_second_custom_filter_values' => 1,
+            'fnlmx_third_custom_filter_values'  => 2,
+        ];
+        if ( ! isset( $field_indexes[ $field['name'] ] ) ) {
+            return $field;
+        }
+
+        $index   = $field_indexes[ $field['name'] ];
+        $choices = [];
+        $terms   = get_the_terms( $post_id, 'game_category' );
+
+        if ( is_array( $terms ) ) {
+            foreach ( $terms as $term ) {
+                $group = get_field( 'fnlmx_custom_filter_template', $term ) ?: [];
+                if ( empty( $group['fnlmx_custom_game_filter'] ) ) {
+                    continue;
+                }
+
+                $rows = (array) ( $group['fnlmx_custom_filter_repeater'] ?? [] );
+                if ( ! isset( $rows[ $index ] ) ) {
+                    continue;
+                }
+
+                $options = (array) ( $rows[ $index ]['fnlmx_filter_option_repeater'] ?? [] );
+                foreach ( $options as $option_row ) {
+                    $value = trim( (string) ( $option_row['fnlmx_filter_option_items'] ?? '' ) );
+                    if ( '' !== $value ) {
+                        $choices[ $value ] = $value;
+                    }
+                }
+            }
+        }
+
+        $field['choices'] = $choices;
+        return $field;
+    }
+
+    add_filter( 'acf/load_field/name=fnlmx_first_custom_filter_values', 'fnlmx_load_category_filter_choices' );
+    add_filter( 'acf/load_field/name=fnlmx_second_custom_filter_values', 'fnlmx_load_category_filter_choices' );
+    add_filter( 'acf/load_field/name=fnlmx_third_custom_filter_values', 'fnlmx_load_category_filter_choices' );
 }
 
 /**
