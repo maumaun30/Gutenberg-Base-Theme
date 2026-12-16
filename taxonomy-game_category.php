@@ -22,6 +22,16 @@ $root_term    = get_term($root_term_id, 'game_category');
 $root_slug    = ($root_term && ! is_wp_error($root_term)) ? $root_term->slug : '';
 $square_cards = in_array($root_slug, ['slot', 'e-games'], true);
 
+/* Optional category-specific filter layout. The existing archive remains the
+   default unless this ACF toggle is explicitly enabled. */
+$custom_filter_group = function_exists('get_field')
+  ? (get_field('fnlmx_custom_filter_template', $current_term) ?: [])
+  : [];
+$has_custom_filter = ! empty($custom_filter_group['fnlmx_custom_game_filter']);
+$custom_filter_rows = $has_custom_filter
+  ? (array) ($custom_filter_group['fnlmx_custom_filter_repeater'] ?? [])
+  : [];
+
 /* Total game count (this term + descendants) */
 $total_q = new WP_Query([
   'post_type'      => 'game',
@@ -50,7 +60,7 @@ $grid_q = new WP_Query(array_merge([
     'terms'            => $term_id,
     'include_children' => true,
   ]],
-  'posts_per_page' => 120,
+  'posts_per_page' => $has_custom_filter ? -1 : 120,
 ], fnlmx_game_order_args()));
 
 /* Full title list behind the "View All" link. Rendered server-side (and only
@@ -220,6 +230,170 @@ set_query_var('game_count',     $game_count);
   }
 
   /* GAMES GRID */
+  .fm-custom-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    margin: 0 0 32px;
+    padding: 20px;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 12px;
+    background: #1e1e1e;
+  }
+
+  .fm-custom-filters__search {
+    width: 100%;
+    min-height: 48px;
+    align-self: end;
+    margin-top: 20px;
+    box-sizing: border-box;
+    padding: 0 18px 0 48px;
+    border: 1px solid rgba(255,255,255,.18);
+    border-radius: 12px;
+    outline: 0;
+    background: #222426;
+    color: #fff;
+    font: inherit;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: 16px center;
+  }
+
+  .fm-custom-filters__search:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px rgba(218, 0, 35, .2);
+  }
+
+  .fm-custom-filters__search::placeholder {
+    color: rgba(255,255,255,.55);
+  }
+
+  .fm-custom-filter {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .fm-custom-filter label {
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+
+  .fm-custom-filter select {
+    width: 100%;
+    min-height: 42px;
+    padding: 0 12px;
+    border: 1px solid rgba(255,255,255,.2);
+    border-radius: 12px;
+    background: #222426;
+    color: #fff;
+    font: inherit;
+  }
+
+  .fm-custom-filter__control {
+    position: relative;
+  }
+
+  .fm-custom-filter select.fm-custom-filter__native {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .fm-custom-filter__toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 42px;
+    padding: 0 14px;
+    border: 1px solid rgba(255,255,255,.2);
+    border-radius: 12px;
+    background: #222426;
+    color: #fff;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .fm-custom-filter__toggle::after {
+    width: 9px;
+    height: 9px;
+    border-right: 2px solid #fff;
+    border-bottom: 2px solid #fff;
+    transform: rotate(45deg) translateY(-3px);
+    content: '';
+  }
+
+  .fm-custom-filter__control.is-open .fm-custom-filter__toggle {
+    border-color: var(--color-primary);
+  }
+
+  .fm-custom-filter__control.is-open .fm-custom-filter__toggle::after {
+    transform: rotate(225deg) translate(-2px, -1px);
+  }
+
+  .fm-custom-filter__menu {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 8px);
+    right: 0;
+    left: 0;
+    display: none;
+    max-height: 240px;
+    overflow-y: auto;
+    padding: 6px;
+    border: 1px solid rgba(255,255,255,.16);
+    border-radius: 14px;
+    background: #1e2022;
+    box-shadow: 0 12px 30px rgba(0,0,0,.45);
+  }
+
+  .fm-custom-filter__control.is-open .fm-custom-filter__menu {
+    display: block;
+  }
+
+  .fm-custom-filter__option {
+    display: block;
+    width: 100%;
+    padding: 12px 14px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: rgba(255,255,255,.82);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .fm-custom-filter__option:hover,
+  .fm-custom-filter__option.is-selected {
+    background: rgba(255,255,255,.12);
+    color: #fff;
+  }
+
+  .fm-custom-filters__empty {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: rgba(255,255,255,.7);
+    text-align: center;
+  }
+
+  .fm-custom-filters__toggle {
+    display: none;
+  }
+
+  .fm-custom-filters__toggle[hidden] {
+    display: none !important;
+  }
+
   .fm-games {
     padding: 56px 0 80px;
   }
@@ -231,6 +405,65 @@ set_query_var('game_count',     $game_count);
   }
 
   @media (max-width: 1024px) {
+    .fm-custom-filters {
+      grid-template-columns: 1fr;
+    }
+
+    .fm-custom-filters__search {
+      grid-column: 1 / -1;
+      grid-row: 1;
+      margin-top: 0;
+    }
+
+    .fm-custom-filters > .fm-custom-filter:first-of-type {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+
+    .fm-custom-filters__toggle {
+      grid-row: 3;
+    }
+
+    .fm-custom-filters__toggle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      grid-column: 1 / -1;
+      width: 100%;
+      min-height: 48px;
+      padding: 0 18px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--color-primary);
+      color: #fff;
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .fm-custom-filters__toggle::after {
+      content: '☷';
+      color: #fff;
+      font-size: 20px;
+      line-height: 1;
+      transform: rotate(90deg);
+    }
+
+    .fm-custom-filters.is-expanded .fm-custom-filters__toggle::after {
+      content: '☷';
+    }
+
+    .fm-custom-filters .fm-custom-filter:nth-of-type(n + 2) {
+      display: none;
+    }
+
+    .fm-custom-filters.is-expanded .fm-custom-filter:nth-of-type(n + 2) {
+      display: flex;
+    }
+
     .fm-grid {
       grid-template-columns: repeat(4, 1fr);
     }
@@ -307,6 +540,11 @@ set_query_var('game_count',     $game_count);
 
   .fm-card:hover {
     transform: translateY(-4px);
+  }
+
+  /* The card display rule overrides the browser's default [hidden] rule. */
+  .fm-games .fm-card[hidden] {
+    display: none !important;
   }
 
   .fm-card__img {
@@ -1018,6 +1256,33 @@ set_query_var('game_count',     $game_count);
   <?php if ($grid_q->have_posts()) : ?>
   <section class="fm-games">
     <div class="fm-container">
+        <?php if ( $has_custom_filter && $custom_filter_rows ) : ?>
+          <div class="fm-custom-filters" aria-label="Filter games">
+            <?php foreach ( $custom_filter_rows as $index => $filter_row ) :
+              $filter_title = trim((string) ($filter_row['fnlmx_filter_option_title'] ?? ''));
+              $filter_options = (array) ($filter_row['fnlmx_filter_option_repeater'] ?? []);
+              if ( '' === $filter_title || ! $filter_options ) continue;
+              $select_id = 'fm-custom-filter-' . (int) $index;
+            ?>
+              <div class="fm-custom-filter">
+                <label for="<?php echo esc_attr($select_id); ?>"><?php echo esc_html($filter_title); ?></label>
+                <div class="fm-custom-filter__control">
+                  <select id="<?php echo esc_attr($select_id); ?>" data-custom-filter-index="<?php echo esc_attr($index); ?>">
+                  <option value="">All</option>
+                  <?php foreach ( $filter_options as $option_row ) :
+                    $option = trim((string) ($option_row['fnlmx_filter_option_items'] ?? ''));
+                    if ( '' === $option ) continue;
+                  ?>
+                    <option value="<?php echo esc_attr($option); ?>"><?php echo esc_html($option); ?></option>
+                  <?php endforeach; ?>
+                  </select>
+                </div>
+              </div>
+            <?php endforeach; ?>
+            <input type="search" class="fm-custom-filters__search" placeholder="Search Games" aria-label="Search games">
+            <button type="button" class="fm-custom-filters__toggle" aria-expanded="false">Filters</button>
+          </div>
+        <?php endif; ?>
         <?php if ($list_q->have_posts()) : ?>
           <div class="fm-games-hd">
             <span>All <?php echo esc_html(fnlmx_games_label($term_name)); ?></span>
@@ -1032,13 +1297,29 @@ set_query_var('game_count',     $game_count);
 
         <div class="fm-grid<?php echo $square_cards ? ' fm-grid--square' : ''; ?>">
           <?php while ($grid_q->have_posts()) : $grid_q->the_post();
-            fnlmx_game_card_template(get_the_ID());
+            $card_filter_values = [];
+            if ( $has_custom_filter && function_exists('get_field') ) {
+              $game_filter_group = get_field('fnlmx_parent_category_custom_filter', get_the_ID()) ?: [];
+              if ( ! empty($game_filter_group['fnlmx_have_category_custom_game_filter']) ) {
+                $card_filter_values = array_map(
+                  static function ( $value ) {
+                    return trim((string) (is_array($value) ? reset($value) : $value));
+                  },
+                  [
+                    $game_filter_group['fnlmx_first_custom_filter_values'] ?? '',
+                    $game_filter_group['fnlmx_second_custom_filter_values'] ?? '',
+                    $game_filter_group['fnlmx_third_custom_filter_values'] ?? '',
+                  ]
+                );
+              }
+            }
+            fnlmx_game_card_template(get_the_ID(), $card_filter_values);
           endwhile;
           wp_reset_postdata(); ?>
         </div>
 
         <div class="fm-viewall">
-        <?php if ($game_count > 120) : ?>
+        <?php if (!$has_custom_filter && $game_count > 120) : ?>
             <button
               type="button"
               class="fm-loadmore"
@@ -1332,6 +1613,126 @@ set_query_var('game_count',     $game_count);
           }
         });
       }
+    }
+
+    /* Category-specific ACF filters. Each game card carries the three selected
+       values from Game Data, so filtering stays instant and scoped to this
+       category archive. */
+    const customFilters = document.querySelector('.fm-custom-filters');
+    if (customFilters) {
+      const cards = [...document.querySelectorAll('.fm-games .fm-card')];
+      const selects = [...customFilters.querySelectorAll('select[data-custom-filter-index]')];
+      const search = customFilters.querySelector('.fm-custom-filters__search');
+      const filtersToggle = customFilters.querySelector('.fm-custom-filters__toggle');
+      const grid = document.querySelector('.fm-games .fm-grid');
+
+      if (filtersToggle && selects.length < 2) {
+        filtersToggle.hidden = true;
+      } else {
+        filtersToggle?.addEventListener('click', () => {
+          const expanded = customFilters.classList.toggle('is-expanded');
+          filtersToggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        });
+      }
+
+      selects.forEach((select) => {
+        select.classList.add('fm-custom-filter__native');
+        const control = select.closest('.fm-custom-filter__control');
+        if (!control) return;
+
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'fm-custom-filter__toggle';
+        toggle.setAttribute('aria-haspopup', 'listbox');
+        toggle.setAttribute('aria-expanded', 'false');
+
+        const menu = document.createElement('div');
+        menu.className = 'fm-custom-filter__menu';
+        menu.setAttribute('role', 'listbox');
+
+        [...select.options].forEach((option) => {
+          const item = document.createElement('button');
+          item.type = 'button';
+          item.className = 'fm-custom-filter__option';
+          item.dataset.value = option.value;
+          item.textContent = option.textContent;
+          item.setAttribute('role', 'option');
+          item.addEventListener('click', () => {
+            select.value = option.value;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            control.classList.remove('is-open');
+            toggle.setAttribute('aria-expanded', 'false');
+          });
+          menu.appendChild(item);
+        });
+
+        const syncControl = () => {
+          const current = select.options[select.selectedIndex];
+          toggle.firstChild?.remove();
+          toggle.insertBefore(document.createTextNode(current?.textContent || 'All'), toggle.firstChild);
+          menu.querySelectorAll('.fm-custom-filter__option').forEach((item) => {
+            const selected = item.dataset.value === select.value;
+            item.classList.toggle('is-selected', selected);
+            item.setAttribute('aria-selected', selected ? 'true' : 'false');
+          });
+        };
+
+        toggle.addEventListener('click', () => {
+          customFilters.querySelectorAll('.fm-custom-filter__control.is-open').forEach((openControl) => {
+            if (openControl === control) return;
+            openControl.classList.remove('is-open');
+            openControl.querySelector('.fm-custom-filter__toggle')?.setAttribute('aria-expanded', 'false');
+          });
+          const open = control.classList.toggle('is-open');
+          toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+        select.addEventListener('change', syncControl);
+        syncControl();
+        control.append(toggle, menu);
+      });
+
+      document.addEventListener('click', (event) => {
+        if (event.target.closest('.fm-custom-filter__control')) return;
+        customFilters.querySelectorAll('.fm-custom-filter__control.is-open').forEach((control) => {
+          control.classList.remove('is-open');
+          control.querySelector('.fm-custom-filter__toggle')?.setAttribute('aria-expanded', 'false');
+        });
+      });
+
+      const emptyMessage = document.createElement('p');
+      emptyMessage.className = 'fm-custom-filters__empty';
+      emptyMessage.textContent = 'No games match the selected filters.';
+      emptyMessage.hidden = true;
+      grid?.appendChild(emptyMessage);
+
+      const applyFilters = () => {
+        const selected = selects.map((select) => select.value.trim().toLowerCase());
+        const searchTerm = (search?.value || '').trim().toLowerCase();
+        let visible = 0;
+
+        cards.forEach((card) => {
+          let values = [];
+          try {
+            values = JSON.parse(card.dataset.customFilterValues || '[]');
+          } catch (error) {
+            values = [];
+          }
+
+          const matchesFilters = selected.every((value, index) => {
+            return !value || String(values[index] || '').trim().toLowerCase() === value;
+          });
+          const title = (card.getAttribute('aria-label') || card.textContent || '').trim().toLowerCase();
+          const matchesSearch = !searchTerm || title.includes(searchTerm);
+          const matches = matchesFilters && matchesSearch;
+          card.hidden = !matches;
+          if (matches) visible++;
+        });
+
+        emptyMessage.hidden = visible !== 0;
+      };
+
+      selects.forEach((select) => select.addEventListener('change', applyFilters));
+      search?.addEventListener('input', applyFilters);
     }
 
     // Sticky info column: pin whichever of the two columns is shorter while
