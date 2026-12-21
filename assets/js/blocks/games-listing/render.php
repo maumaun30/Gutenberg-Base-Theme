@@ -8,6 +8,9 @@ $category_order      = $attributes['categoryOrder']                ?? [];
 $show_recommended    = (bool) ($attributes['showRecommended']     ?? true);
 $recommended_per_page = (int) ($attributes['recommendedPerPage']  ?? 12);
 
+$selected_categories = array_values(array_filter(array_map('absint', (array) $selected_categories)));
+$category_order      = array_values(array_filter(array_map('absint', (array) $category_order)));
+
 /* ── Helper: render a single game card ── */
 if (! function_exists('gl_game_card')) :
   function gl_game_card($button_url, $thumb, $title_attr, $price, $has_demo = false, $is_hot = false)
@@ -96,9 +99,8 @@ if (empty($selected_categories)) {
 
 $term_args = [
   'taxonomy'   => 'game_category',
-  'hide_empty' => true,
-  'parent'     => 0,
-  'include'    => array_map('absint', $selected_categories),
+  'hide_empty' => false,
+  'include'    => $selected_categories,
 ];
 
 $categories = get_terms($term_args);
@@ -215,28 +217,21 @@ if (! empty($category_order)) {
           is_wp_error($child_ids) ? [] : $child_ids
         );
 
-        // Category tiles only show games tagged "Hot" (game-tag: hot). The
-        // Recommended Games row below has its own tag and is queried separately.
+// Category tiles show games assigned to the selected category, including its
+// descendants. The Recommended Games row below has its own tag and is queried
+// separately.
         // Ordering (highest fnlmx_active_player first) comes from the shared
         // helper in functions.php, same as taxonomy-game_category.php.
         $games = new WP_Query(array_merge([
           'post_type'      => 'game',
           'posts_per_page' => $posts_per_category > 0 ? $posts_per_category : -1,
           'post_status'    => 'publish',
-          'tax_query'      => [
-            'relation' => 'AND',
-            [
-              'taxonomy'         => 'game_category',
-              'field'            => 'term_id',
-              'terms'            => $all_term_ids,
-              'include_children' => false,
-            ],
-            [
-              'taxonomy' => 'game-tag',
-              'field'    => 'slug',
-              'terms'    => 'hot',
-            ],
-          ],
+  'tax_query'      => [[
+    'taxonomy'         => 'game_category',
+    'field'            => 'term_id',
+    'terms'            => $all_term_ids,
+    'include_children' => false,
+  ]],
         ], fnlmx_game_order_args()));
 
         if (! $games->have_posts()) continue;
