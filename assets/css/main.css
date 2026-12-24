@@ -1254,7 +1254,7 @@ body .fnlmx-back-to-top {
   filter: brightness(1.3);
 }
 
-/* Keep desktop navigation labels on one line. */
+/* Keep desktop navigation labels on one line without shrinking the logo. */
 @media (min-width: 1024px) {
   .funalo-nav__primary > li,
   .funalo-nav__secondary > li {
@@ -1263,6 +1263,7 @@ body .fnlmx-back-to-top {
 
   .funalo-nav__primary > li > a,
   .funalo-nav__secondary > li > a {
+    font-size: clamp(12px, 0.85vw, 16px);
     white-space: nowrap;
   }
 }
@@ -1273,8 +1274,17 @@ body .fnlmx-back-to-top {
     gap: 20px;
   }
 
-  .funalo-nav__primary li a {
+  .funalo-nav__primary li a,
+  .funalo-nav__secondary li a {
     font-size: 12px;
+  }
+}
+
+/* Start reducing desktop navigation text from 1280px upward. */
+@media (min-width: 1280px) {
+  .funalo-nav__primary > li > a,
+  .funalo-nav__secondary > li > a {
+    font-size: clamp(13px, calc(15px - 0.1vw), 15px);
   }
 }
 
